@@ -1,0 +1,28 @@
+# Gradle / 构建产物
+.gradle/
+build/
+.kotlin/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# 本地环境
+local.properties
+*.iml
+.idea/
+
+# 打包结果
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+
+# 例外：releases/ 下为正式发布产物，随 tag 入库
+!releases/*.apk
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+*.log

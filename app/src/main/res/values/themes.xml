@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 固定深色界面：窗口背景与 Compose 里的底色保持一致，避免启动瞬间白闪 -->
+    <style name="Theme.BatteryProbe" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF07090F</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

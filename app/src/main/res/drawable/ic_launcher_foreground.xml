@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 电池主体 -->
+    <path
+        android:pathData="M39,33h24a8,8 0 0 1 8,8v26a8,8 0 0 1 -8,8h-24a8,8 0 0 1 -8,-8v-26a8,8 0 0 1 8,-8z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- 电池正极 -->
+    <path
+        android:pathData="M75,47h3a5,5 0 0 1 5,5v4a5,5 0 0 1 -5,5h-3"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- 闪电：解锁 / 提升满充电压 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,42 L42,57h8l-4,10 14,-17h-8z" />
+</vector>
