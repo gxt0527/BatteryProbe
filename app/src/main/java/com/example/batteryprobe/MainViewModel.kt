@@ -127,7 +127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 开关动作。enabled=true 解锁，false 恢复原厂。
      *
-     * 全程在 IO 线程：su 调用 + 加解密 + 挂载 + 等服务重启，总耗时可能 5–10 秒。
+     * 全程在 IO 线程：su 调用 + 读配置解密 + 写循环计数 + 等服务重跑，总耗时约 2–4 秒。
      */
     fun setUnlock(enabled: Boolean) {
         if (_busy.value) return

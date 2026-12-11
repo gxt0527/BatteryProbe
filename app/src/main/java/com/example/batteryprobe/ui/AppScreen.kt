@@ -480,9 +480,8 @@ private fun UnlockCard(
     var showConfirm by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
 
-    // 挂载或循环计数任一还在，就认为「已开启」。
-    // 重启后两者都消失 → 开关自动回到关闭，正好对应「重启即恢复原厂」。
-    val enabled = unlock.mounted || unlock.cyclePatched
+    // 循环计数被改小 = 已开启。重启后若电量计把计数写回真实值，开关会自动回到关闭。
+    val enabled = unlock.cyclePatched
     val shape = RoundedCornerShape(20.dp)
 
     Column(
@@ -620,10 +619,17 @@ private fun UnlockCard(
                     DetailRow("温度窗口", unlock.tempRange.ifBlank { "—" })
                     DetailRow("配置路径", unlock.targetPath.ifBlank { "—" }, mono = true)
                     DetailRow(
-                        label = "原厂备份",
-                        value = if (unlock.backupReady) "已备份（可随时恢复）" else "尚未创建（开启时自动生成）",
-                        valueColor = if (unlock.backupReady) AppColor.Green else AppColor.TextSecondary,
+                        label = "循环原值",
+                        value = if (unlock.cycleBackupReady) "已备份（关闭开关即写回）" else "尚未备份（开启时自动生成）",
+                        valueColor = if (unlock.cycleBackupReady) AppColor.Green else AppColor.TextSecondary,
                     )
+                    if (unlock.staleMount) {
+                        DetailRow(
+                            label = "旧版挂载",
+                            value = "检测到 v1.0.0 的载荷挂载，开启/关闭时会自动清除",
+                            valueColor = AppColor.Amber,
+                        )
+                    }
                 }
 
                 if (outcome != null) {
@@ -672,7 +678,7 @@ private fun UnlockCard(
                             .padding(horizontal = 12.dp, vertical = 11.dp),
                     ) {
                         Text(
-                            text = "开启解锁电池锁容会修改系统文件，有使设备变砖的风险，本软件不承担任何责任。",
+                            text = "开启解锁电池锁容会改写电量计的循环次数记录，可能带来未知风险，本软件不承担任何责任。",
                             fontSize = 12.5.sp,
                             lineHeight = 19.sp,
                             color = Color(0xFFFFB3B3),
@@ -689,11 +695,11 @@ private fun UnlockCard(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "· 把电量计里的循环次数写成 ${unlock.cycleTarget} 次（当前 ${unlock.cycleCount ?: "—"} 次），" +
-                            "系统显示和充电策略一起回到新电池状态\n" +
-                            "· 同时把各循环档位的满充截止电压统一抬到第 1 档水平" +
+                            "系统显示与充电策略一起回到新电池第 1 档\n" +
+                            "· 满充截止电压随之抬到第 1 档水平" +
                             (unlock.gainMv?.let { "（当前 +$it mV）" } ?: "") + "\n" +
-                            "· 原值会自动备份到手机，关闭开关即可写回原厂循环次数与配置\n" +
-                            "· 抬高截止电压会让电芯充得更满，老化会略快，这是化学层面无法避免的代价",
+                            "· 配置文件（/odm）一个字都不改，只写电量计；原值自动备份，关闭开关即写回\n" +
+                            "· 充得更满会让电芯老化略快，这是化学层面无法避免的代价",
                         fontSize = 12.5.sp,
                         lineHeight = 19.5.sp,
                         color = AppColor.TextBody,
@@ -814,7 +820,7 @@ private fun MiniTextButton(text: String, enabled: Boolean, onClick: () -> Unit) 
 @Composable
 private fun Footnote() {
     Text(
-        text = "免责声明：开启解锁电池锁容会修改系统文件，有使设备变砖的风险，本软件不承担任何责任。",
+        text = "免责声明：开启解锁电池锁容会改写电量计的循环次数记录，可能带来未知风险，本软件不承担任何责任。",
         fontSize = 11.sp,
         lineHeight = 16.sp,
         color = Color(0xFFBFC5D1),

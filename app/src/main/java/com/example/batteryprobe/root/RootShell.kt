@@ -8,8 +8,7 @@ import kotlin.concurrent.thread
  *
  * 「解除电池锁容」必须走这条路：
  *   - 读 /odm 的配置要 root（shell 被 SELinux 拒绝）
- *   - bind mount 要 root
- *   - setprop ctl.start 要 root
+ *   - 写 /sys/class/xm_power/fg_master/cyclecount 与 setprop ctl.* 要 root
  * 所以本应用不再保留 Shizuku(shell) 通道 —— shell 做不了这些事。
  */
 object RootShell {

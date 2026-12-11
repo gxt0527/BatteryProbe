@@ -3,20 +3,19 @@ package com.example.batteryprobe.data
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 小米 BAA（Battery Anti-Aging）载荷的编解码与改值。
+ * 小米 BAA（Battery Anti-Aging）载荷的解码与档位解读。
  *
  * 格式（逆向自 libbaa_common.so，全机型通用、无签名、无验签）：
  *
  *     "BAA_ENC:" + base64( iv[16] || AES-128-CBC-PKCS7(json) )
  *
  * 密钥固定为 b"michargerbattery"。因为没有任何签名校验，HAL 只是解密后当 JSON 解析，
- * 所以可以任意改值后重新加密回写。
+ * 所以理论上可以任意改值后重新加密回写 —— 但那正是 v1.0.0 崩溃的源头，v1.0.1 已废除。
  *
  * 策略结构（以 popsicle 为例）：
  *   BasedOnCC-VolDown / vendor_id_3 / CN-battery / cyclecount[4]
@@ -24,8 +23,9 @@ import javax.crypto.spec.SecretKeySpec
  *     以及 wire / wireless 的 {normal,FFC}[].step[].mV（CC-CV 分步台阶）
  *   档位由 cyclecount_index_map（min/max/idx）按循环次数映射。
  *
- * 「解除锁容」= 把 c1/c2/c3 的 vterm 与台阶统一抬到 c0 的水平，只升不降。
- * 温度窗口（temp-min / temp-max）一个字都不动。
+ * 「解除锁容」本身靠把循环次数写成 60（落到第 1 档）实现，见 [BaaUnlocker]。
+ * 本类现在只做**只读**用途：解密配置、判断当前/原厂档位与电压，供界面展示。
+ * 温度窗口（temp-min / temp-max）一个字都不动，配置文件也从不回写。
  */
 object BaaCodec {
 
@@ -45,15 +45,6 @@ object BaaCodec {
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(KEY, "AES"), IvParameterSpec(iv))
         return String(cipher.doFinal(ct), Charsets.UTF_8)
-    }
-
-    /** 加密；每次用随机 IV，所以同样的明文每次密文都不同（这是正常的） */
-    fun encrypt(plain: String): String {
-        val iv = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(KEY, "AES"), IvParameterSpec(iv))
-        val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-        return MAGIC + Base64.encodeToString(iv + ct, Base64.NO_WRAP)
     }
 
     // ---------------- 结构遍历 ----------------
@@ -76,90 +67,6 @@ object BaaCodec {
                 for (i in 0 until node.length()) collectCycleArrays(node.opt(i), out)
             }
         }
-    }
-
-    /** 拉平结果，用于向用户报告改了多少、提升多少 */
-    data class FlattenReport(
-        val vtermChanges: Int = 0,
-        val stepChanges: Int = 0,
-        val slotCount: Int = 0,
-    ) {
-        val total: Int get() = vtermChanges + stepChanges
-    }
-
-    /**
-     * 把所有非首档的截止电压与充电台阶抬到首档（c0）水平。
-     *
-     * 只升不降：目标值取 max(本档现值, c0 值)。这样即使某个 ROM 的 c0 反而更低
-     * （少见，但存在），也不会把电压压下去。
-     */
-    fun flattenAllSlots(root: JSONObject): FlattenReport {
-        val arrays = mutableListOf<JSONArray>()
-        collectCycleArrays(root, arrays)
-        var vterm = 0
-        var step = 0
-        var slots = 0
-
-        for (arr in arrays) {
-            if (arr.length() < 2) continue
-            val base = arr.optJSONObject(0) ?: continue
-            slots = maxOf(slots, arr.length())
-
-            // jeita-term-para：决定最终截止电压（CV 阶段目标）
-            val baseJeita = base.optJSONObject("jeita-term-para")
-            for (i in 1 until arr.length()) {
-                val slot = arr.optJSONObject(i) ?: continue
-                val jeita = slot.optJSONObject("jeita-term-para") ?: continue
-                for (kind in arrayOf("normal", "FFC")) {
-                    vterm += liftVterm(baseJeita?.optJSONArray(kind), jeita.optJSONArray(kind))
-                }
-                // wire / wireless：CC-CV 分步台阶，两个都要抬，否则实际充电会卡在低台阶
-                for (channel in arrayOf("wire", "wireless")) {
-                    step += liftSteps(base.optJSONObject(channel), slot.optJSONObject(channel))
-                }
-            }
-        }
-        return FlattenReport(vterm, step, slots)
-    }
-
-    /** 按索引对齐抬 vterm；只改 vterm 字段，元素内其它键（temp-min/temp-max）原样保留 */
-    private fun liftVterm(baseArr: JSONArray?, targetArr: JSONArray?): Int {
-        if (baseArr == null || targetArr == null) return 0
-        var n = 0
-        for (i in 0 until minOf(baseArr.length(), targetArr.length())) {
-            val b = baseArr.optJSONObject(i)?.optInt("vterm", -1) ?: continue
-            val t = targetArr.optJSONObject(i) ?: continue
-            val old = t.optInt("vterm", -1)
-            if (b > 0 && old >= 0 && b > old) {
-                t.put("vterm", b)
-                n++
-            }
-        }
-        return n
-    }
-
-    /** 按索引对齐抬 step[].mV */
-    private fun liftSteps(baseCh: JSONObject?, targetCh: JSONObject?): Int {
-        if (baseCh == null || targetCh == null) return 0
-        var n = 0
-        for (kind in arrayOf("normal", "FFC")) {
-            val bArr = baseCh.optJSONArray(kind) ?: continue
-            val tArr = targetCh.optJSONArray(kind) ?: continue
-            for (k in 0 until minOf(bArr.length(), tArr.length())) {
-                val bStep = bArr.optJSONObject(k)?.optJSONArray("step") ?: continue
-                val tStep = tArr.optJSONObject(k)?.optJSONArray("step") ?: continue
-                for (m in 0 until minOf(bStep.length(), tStep.length())) {
-                    val bv = bStep.optJSONObject(m)?.optInt("mV", -1) ?: -1
-                    val tObj = tStep.optJSONObject(m) ?: continue
-                    val ov = tObj.optInt("mV", -1)
-                    if (bv > 0 && ov >= 0 && bv > ov) {
-                        tObj.put("mV", bv)
-                        n++
-                    }
-                }
-            }
-        }
-        return n
     }
 
     // ---------------- 档位与电压信息 ----------------
