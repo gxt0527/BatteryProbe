@@ -376,7 +376,9 @@ object BaaUnlocker {
         )
         val out = (r.stdout + r.stderr).trim()
         val svcLine = out.lineSequence().lastOrNull { it.startsWith("svc=") }?.removePrefix("svc=")
-        if (!svcLine.isNullOrBlank()) return "$SERVICE=$svcLine"
+        if (!svcLine.isNullOrBlank()) {
+            return "$SERVICE 已触发重读（state=$svcLine；oneshot 跑完显示 stopped 属正常）"
+        }
 
         // 这个 ROM 可能没有 BAA-charger，退回重启主 HAL（会让系统短暂重连 HAL）
         RootShell.exec("setprop ctl.restart batteryantiaging 2>&1")

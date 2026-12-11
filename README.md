@@ -12,7 +12,7 @@
 
 | 版本 | 安装包 | 大小 | SHA-256 |
 |---|---|---|---|
-| v1.0.1 | [`BatteryProbe-1.0.1-debug.apk`](https://github.com/gxt0527/BatteryProbe/releases/download/v1.0.1/BatteryProbe-1.0.1-debug.apk) | 15.0 MB | `018328291f704a994b0ccf3ccc27d0e22923643b2abc1a4946b44923b452a075` |
+| v1.0.1 | [`BatteryProbe-1.0.1-debug.apk`](https://github.com/gxt0527/BatteryProbe/releases/download/v1.0.1/BatteryProbe-1.0.1-debug.apk) | 15.0 MB | `2e9539c3d4792c29d1cd9e326a4c7b432f4e6a34afc19eccb3859eefb680690b` |
 | v1.0.0 | [`BatteryProbe-1.0.0-debug.apk`](https://github.com/gxt0527/BatteryProbe/releases/download/v1.0.0/BatteryProbe-1.0.0-debug.apk) | 15.0 MB | `2e8f0bb7030e9550d3a9b41f6148ee96026f7c982292614c066aba765fca95b0` |
 
 已签名 Debug 包，包名 `com.example.batteryprobe`，最低 Android 8.0（API 26）。安装后需在 KernelSU / Magisk 中授予 Root。
