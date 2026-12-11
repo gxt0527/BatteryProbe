@@ -28,8 +28,10 @@ import org.json.JSONObject
  *   内核的 mca_smart_charge 只在 HAL 启动时读一遍配置 —— dmesg 里 smart_charge_file_open /
  *   cal_checksum 与 init 的 service start 严格一一对应，长时间充电也不会重读。所以改完
  *   循环次数必须让它重跑一次，否则内核里还是旧档位的参数表。
- *   BAA-charger 是 oneshot（跑完自己就退），正常状态并不在运行，因此不再做
- *   stop → sleep(700) → start，改为按状态直接 start / ctl.restart，一条命令完成，空窗最小。
+ *   BAA-charger 虽然标了 oneshot，实际会以 background 身份长期驻留（实测单次 26s ~ 1808s），
+ *   因此这里不做 v1.0.0 那种 `ctl.stop` + `sleep(700)` + `ctl.start`，而是按状态直接
+ *   `ctl.restart` / `ctl.start`，一条命令内完成 —— 实测 kill→start 只隔 0.7ms，
+ *   而 v1.0.0 是 700ms 以上的空窗。
  *
  * 为什么必须 root：读 /odm 要过 SELinux，写 fg 计数与 setprop ctl.* 要 uid=0。
  *
@@ -364,9 +366,9 @@ object BaaUnlocker {
      * smart_charge_cal_checksum 与 init 的 service start 一一对应），所以必须重跑一次，
      * 否则内核里仍是旧档位的参数表 —— 循环次数改了，实际充电电压不会变。
      *
-     * BAA-charger 是 oneshot：跑完自己就退，正常状态下并不在运行，所以不做 stop。
-     * 按当前状态选 restart / start，一条 sh 命令内完成，尽量缩短「服务不在」的空窗
-     * （v1.0.0 是两条命令 + 700ms sleep）。
+     * BAA-charger 标了 oneshot，但会长期驻留（实测 26s ~ 1808s），所以按当前状态选
+     * restart / start，一条 sh 命令内完成。比起 v1.0.0 的 stop + sleep(700) + start，
+     * 这里 init 内部的 kill→start 只隔约 0.7ms，把「服务不在」的空窗压掉了三个数量级。
      */
     private fun reloadService(): String {
         val r = RootShell.exec(
@@ -376,9 +378,7 @@ object BaaUnlocker {
         )
         val out = (r.stdout + r.stderr).trim()
         val svcLine = out.lineSequence().lastOrNull { it.startsWith("svc=") }?.removePrefix("svc=")
-        if (!svcLine.isNullOrBlank()) {
-            return "$SERVICE 已触发重读（state=$svcLine；oneshot 跑完显示 stopped 属正常）"
-        }
+        if (!svcLine.isNullOrBlank()) return "$SERVICE 已重启（state=$svcLine）"
 
         // 这个 ROM 可能没有 BAA-charger，退回重启主 HAL（会让系统短暂重连 HAL）
         RootShell.exec("setprop ctl.restart batteryantiaging 2>&1")

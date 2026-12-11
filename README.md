@@ -12,7 +12,7 @@
 
 | 版本 | 安装包 | 大小 | SHA-256 |
 |---|---|---|---|
-| v1.0.1 | [`BatteryProbe-1.0.1-debug.apk`](https://github.com/gxt0527/BatteryProbe/releases/download/v1.0.1/BatteryProbe-1.0.1-debug.apk) | 15.0 MB | `2e9539c3d4792c29d1cd9e326a4c7b432f4e6a34afc19eccb3859eefb680690b` |
+| v1.0.1 | [`BatteryProbe-1.0.1-debug.apk`](https://github.com/gxt0527/BatteryProbe/releases/download/v1.0.1/BatteryProbe-1.0.1-debug.apk) | 15.0 MB | `49f03c153f25e6336176bedc0a707930a34b1cf20afab75595f7be9da15e3054` |
 | v1.0.0 | [`BatteryProbe-1.0.0-debug.apk`](https://github.com/gxt0527/BatteryProbe/releases/download/v1.0.0/BatteryProbe-1.0.0-debug.apk) | 15.0 MB | `2e8f0bb7030e9550d3a9b41f6148ee96026f7c982292614c066aba765fca95b0` |
 
 已签名 Debug 包，包名 `com.example.batteryprobe`，最低 Android 8.0（API 26）。安装后需在 KernelSU / Magisk 中授予 Root。
@@ -50,7 +50,7 @@ BasedOnCC-VolDown / vendor_id_3 / CN-battery / cyclecount[4]
 1. **改循环计数**：把电量计的循环计数节点 `/sys/class/xm_power/fg_master/cyclecount` 写成 60（落在第 1 档区间）。这是 BAA 选档的唯一依据，写完系统里显示的循环次数也会一起变成 60，满充截止电压随之回到第 1 档（本机 4535 mV）。
 2. **让 BAA 重读策略**：`setprop ctl.start / ctl.restart BAA-charger`，由 HAL 读配置后经 ioctl 把参数下发给内核。
 
-> 内核的 `mca_smart_charge` 只在 HAL 启动时读一遍配置（`dmesg` 里 `smart_charge_file_open` / `cal_checksum` 与 init 的 service start 严格一一对应），所以第 2 步省不掉 —— 只改计数不重跑，内核里还是旧档位的参数表。`BAA-charger` 是 `oneshot`，跑完自己就退，正常状态并不在运行，因此这里不做 `stop`，按状态直接 `start` / `restart`，空窗压到最小。
+> 内核的 `mca_smart_charge` 只在 HAL 启动时读一遍配置（`dmesg` 里 `smart_charge_file_open` / `cal_checksum` 与 init 的 service start 严格一一对应），所以第 2 步省不掉 —— 只改计数不重跑，内核里还是旧档位的参数表。`BAA-charger` 虽然标了 `oneshot`，实际会长期驻留（实测单次 26s ~ 1808s），因此这里不做 `stop`，按状态直接 `ctl.restart` / `ctl.start`：init 内部的 kill→start 实测只隔约 0.7ms。
 
 ### 为什么 v1.0.1 不再改配置文件
 
@@ -66,6 +66,16 @@ Code: … f9401008 (f9434913)      ← ldr x8,[x0] ; ldr x19,[x8,#0x690]
 ```
 
 `mca_smart_charge` 在 HAL 重启并发 ioctl 时没有判空，一崩就是内核 panic + 看门狗咬死整机重启（两次都发生在「开关解锁」后 1~2 分钟内）。而载荷对电压提升没有任何额外贡献 —— 循环计数改成 60 本身就把档位切到了第 1 档。所以 v1.0.1 直接把「改配置文件」这一层整个删掉：不写 `/odm`、不 `mount`、不 `umount`。
+
+载荷到底有没有用，内核自己给了答案 —— 同一个 `cyclecount` 下，配置的校验和完全一致：
+
+| 配置文件 | cyclecount | 内核 `cal checksum` |
+|---|---|---|
+| 载荷（各档拉平到 c0） | 60 | **35298** |
+| 工厂原文件 | 60 | **35298** |
+| 工厂原文件 | 309 | 35844 |
+
+因为载荷只把 c1/c2/c3 抬到 c0 的水平，c0 本身一个字节都没动；档位落在第 1 档时，两份文件对内核完全等价。换句话说：**载荷是纯冗余，只带来了改文件的风险。**
 
 几个仍然成立的实现约束：
 
